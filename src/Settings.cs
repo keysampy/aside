@@ -20,6 +20,8 @@ namespace Aside
 
         public string ButtonName { get; set; }
 
+        public bool Log { get; set; }
+
         public static string DefaultPath
         {
             get
@@ -43,6 +45,7 @@ namespace Aside
                 Keys key;
                 if (name == "key" && Enum.TryParse(value, true, out key) && Enum.IsDefined(typeof(Keys), key)) settings.Key = key;
                 if (name == "button" && value.Length > 0) settings.ButtonName = value;
+                if (name == "log") settings.Log = value.ToLowerInvariant() == "on";
             }
             return settings;
         }
@@ -65,7 +68,9 @@ namespace Aside
             return "# The key you hold to talk to your PC. Any name from System.Windows.Forms.Keys works.\r\n"
                  + "key = " + Key + "\r\n"
                  + "# The name of Discord's Mute button, if Discord isn't in English.\r\n"
-                 + "button = " + ButtonName + "\r\n";
+                 + "button = " + ButtonName + "\r\n"
+                 + "# on = note when that key goes down and up in settings.log, to find a problem.\r\n"
+                 + "log = " + (Log ? "on" : "off") + "\r\n";
         }
     }
 }

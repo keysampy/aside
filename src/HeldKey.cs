@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -13,60 +14,99 @@ namespace Aside
     {
         private const int LowLevelKeyboard = 13;
         private const int KeyDownMessage = 0x100, SystemKeyDownMessage = 0x104;
+        private const int FlagsOffset = 8, Injected = 0x10;
+        private const int IdleMs = 2000, HeldMs = 100;
 
         private readonly LowLevelProc _proc; // kept in a field so the garbage collector can't take it from Windows
         private IntPtr _hook;
-        private bool _isDown;
+        private readonly KeyTracker _key = new KeyTracker();
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private readonly Timer _watch = new Timer { Interval = IdleMs };
 
         public HeldKey(Keys key)
         {
             Key = key;
             _proc = OnKeyboardEvent;
-            Attach();
+            _hook = Attach();
+            if (_hook == IntPtr.Zero) throw new Win32Exception();
+            _watch.Tick += delegate { Watch(); };
+            _watch.Start();
         }
 
         public event Action<bool> Changed;
 
-        public Keys Key { get; set; }
+        /// <summary>Raised just before <see cref="Changed"/> when the release was hidden and had to be worked out.</summary>
+        public event Action ReleaseWasHidden;
+
+        public Keys Key { get; private set; }
+
+        public bool KeyboardRepeats
+        {
+            get { return _key.KeyboardRepeats; }
+        }
+
+        /// <summary>Switches to another key, letting go of the current one first.</summary>
+        public void Use(Keys key)
+        {
+            Release();
+            Key = key;
+        }
 
         /// <summary>
         /// Windows calls the newest hook first, and a dictation app that swallows its hotkey hides it from older
-        /// hooks. Call this now and then to stay in front.
+        /// hooks. This keeps ours in front, more often while the key is held, and notices a release that was hidden.
         /// </summary>
-        public void Refresh()
+        private void Watch()
         {
-            if (_isDown) return;
-            Detach();
-            Attach();
+            IntPtr newest = Attach();
+            if (newest != IntPtr.Zero) // if Windows refuses, the old one still works
+            {
+                UnhookWindowsHookEx(_hook); // after attaching, so there is no gap to miss a key in
+                _hook = newest;
+            }
+
+            if (_key.MissedRelease(_clock.ElapsedMilliseconds))
+            {
+                if (ReleaseWasHidden != null) ReleaseWasHidden();
+                Release();
+            }
+            _watch.Interval = _key.IsDown ? HeldMs : IdleMs;
+        }
+
+        private void Release()
+        {
+            if (!_key.Up()) return;
+            if (Changed != null) Changed(false);
         }
 
         public void Dispose()
         {
-            Detach();
+            _watch.Dispose();
+            UnhookWindowsHookEx(_hook);
         }
 
-        private void Attach()
+        private IntPtr Attach()
         {
-            _hook = SetWindowsHookEx(LowLevelKeyboard, _proc, GetModuleHandle(null), 0);
-            if (_hook == IntPtr.Zero) throw new Win32Exception();
-        }
-
-        private void Detach()
-        {
-            if (_hook != IntPtr.Zero) UnhookWindowsHookEx(_hook);
-            _hook = IntPtr.Zero;
+            return SetWindowsHookEx(LowLevelKeyboard, _proc, GetModuleHandle(null), 0);
         }
 
         private IntPtr OnKeyboardEvent(int code, IntPtr message, IntPtr data)
         {
-            if (code >= 0 && Marshal.ReadInt32(data) == (int)Key)
+            if (code >= 0)
             {
                 bool down = (int)message == KeyDownMessage || (int)message == SystemKeyDownMessage;
-                if (down != _isDown) // holding a key repeats the down event
+                bool typedByAnApp = (Marshal.ReadInt32(data, FlagsOffset) & Injected) != 0;
+
+                if (Marshal.ReadInt32(data) == (int)Key)
                 {
-                    _isDown = down;
-                    if (Changed != null) Changed(down);
+                    if (!down) Release();
+                    else if (_key.Down(_clock.ElapsedMilliseconds))
+                    {
+                        _watch.Interval = HeldMs;
+                        if (Changed != null) Changed(true);
+                    }
                 }
+                else if (down && !typedByAnApp) _key.OtherKeyDown();
             }
             return CallNextHookEx(_hook, code, message, data);
         }

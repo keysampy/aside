@@ -29,7 +29,8 @@ themselves, so Discord never sees you press it. Aside was made for [Handy](https
 
 ## What it touches
 
-- **Your keyboard:** it watches for the one key you chose. Other keys are ignored, and nothing is recorded.
+- **Your keyboard:** it watches for the one key you chose. Which other keys you press is ignored,
+  and nothing is recorded unless you turn on the log.
 - **Discord:** it presses the same Mute button you would, through the Windows feature screen readers use. It doesn't use
   your account, a bot or a token.
 - **The internet:** never.
@@ -39,6 +40,8 @@ themselves, so Discord never sees you press it. Aside was made for [Handy](https
 - Keep Discord's window open. Behind other windows is fine. If you close it to the tray, Aside may not find the button.
 - If Discord isn't in English, open `%APPDATA%\Aside\settings.ini` and set `button` to the name of its Mute button.
   The file appears after you pick a key from the menu.
+- Stuck or odd? Set `log = on` in the same file and restart Aside. `settings.log` then shows when your key went down
+  and up, and what the microphone did. It stays on your PC.
 - A Discord update could rename the button. The tray icon tells you when Aside can't find it.
 
 ## Build it

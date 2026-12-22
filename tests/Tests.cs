@@ -108,6 +108,61 @@ namespace Aside.Tests
                 Equal(MuteResult.Unmuted, session.KeyUp());
                 Equal(false, mic.Muted);
             });
+            Check("a slow press that lands after the second one is put right", delegate
+            {
+                var mic = new FakeMic { FirstPressTakesMs = 600 };
+                var session = new MuteSession(mic);
+                Equal(MuteResult.Muted, session.KeyDown());
+                Thread.Sleep(700);
+                Equal<bool?>(true, mic.IsMuted);
+            });
+            Check("a hidden release is noticed when the repeats stop", delegate
+            {
+                var key = new KeyTracker();
+                key.Down(0);
+                for (int t = 500; t <= 2000; t += 33) key.Down(t);
+                Equal(false, key.MissedRelease(2500));
+                Equal(true, key.MissedRelease(3000));
+                Equal(true, key.Up());
+                Equal(false, key.MissedRelease(9000));
+            });
+            Check("a hidden release after a quick tap is noticed too", delegate
+            {
+                var key = new KeyTracker();
+                key.Down(0);
+                key.Down(500);
+                key.Up();
+                key.Down(10000);
+                Equal(false, key.MissedRelease(11000)); // the first repeat can take a second
+                Equal(true, key.MissedRelease(11600));
+            });
+            Check("a long hold is never cut short", delegate
+            {
+                var key = new KeyTracker();
+                key.Down(0);
+                for (int t = 1000; t <= 600000; t += 400) // the slowest Windows allows
+                {
+                    Equal(false, key.MissedRelease(t - 1));
+                    Equal(false, key.Down(t));
+                }
+            });
+            Check("no guessing when the keyboard doesn't repeat", delegate
+            {
+                var key = new KeyTracker();
+                key.Down(0);
+                Equal(false, key.MissedRelease(600000));
+            });
+            Check("no guessing after another key took over the repeating", delegate
+            {
+                var key = new KeyTracker();
+                key.Down(0);
+                key.Down(500);
+                key.OtherKeyDown();
+                Equal(false, key.MissedRelease(600000));
+                key.Up();
+                key.Down(700000);
+                Equal(true, key.MissedRelease(702000));
+            });
             Check("no Discord means nothing happens", delegate
             {
                 var session = new MuteSession(new FakeMic { Missing = true });
@@ -116,16 +171,18 @@ namespace Aside.Tests
             });
             Check("settings survive a round trip", delegate
             {
-                var saved = new Settings { Key = Keys.F9, ButtonName = "Stummschalten" };
+                var saved = new Settings { Key = Keys.F9, ButtonName = "Stummschalten", Log = true };
                 Settings loaded = Settings.Parse(saved.ToString());
                 Equal(Keys.F9, loaded.Key);
                 Equal("Stummschalten", loaded.ButtonName);
+                Equal(true, loaded.Log);
             });
             Check("broken settings fall back to defaults", delegate
             {
                 Settings loaded = Settings.Parse("key = NotAKey\nkey = 99999\nbutton =\nnonsense");
                 Equal(Settings.DefaultKey, loaded.Key);
                 Equal(Settings.DefaultButtonName, loaded.ButtonName);
+                Equal(false, loaded.Log);
             });
 
             Console.WriteLine(_failed == 0 ? "All tests passed." : _failed + " failed.");
@@ -164,6 +221,9 @@ namespace Aside.Tests
             public int Ignores; // presses that do nothing, as when Discord is redrawing
             public int LagMs; // how long IsMuted keeps showing the old state, like Discord does
 
+            public int FirstPressTakesMs; // the first press lands this late, once
+
+            private readonly Stopwatch _sinceFirst = new Stopwatch();
             private readonly Stopwatch _sinceToggle = new Stopwatch();
 
             public bool? IsMuted
@@ -171,6 +231,12 @@ namespace Aside.Tests
                 get
                 {
                     if (Missing) return null;
+                    if (_sinceFirst.IsRunning && _sinceFirst.ElapsedMilliseconds >= FirstPressTakesMs)
+                    {
+                        _sinceFirst.Reset();
+                        Muted = !Muted;
+                        FirstPressTakesMs = 0;
+                    }
                     bool stale = _sinceToggle.IsRunning && _sinceToggle.ElapsedMilliseconds < LagMs;
                     return stale ? !Muted : Muted;
                 }
@@ -180,6 +246,11 @@ namespace Aside.Tests
             {
                 if (Missing) return false;
                 if (Ignores-- > 0) return true;
+                if (FirstPressTakesMs > 0 && !_sinceFirst.IsRunning)
+                {
+                    _sinceFirst.Start();
+                    return true;
+                }
                 Muted = !Muted;
                 Toggles++;
                 _sinceToggle.Restart();

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
 
 namespace Aside
@@ -8,8 +9,6 @@ namespace Aside
     /// <summary>The tray icon and its menu. Everything the user sees is here.</summary>
     public sealed class TrayApp : ApplicationContext
     {
-        private const int HookRefreshMs = 10000;
-
         private static readonly Dictionary<Keys, string> CommonKeys = new Dictionary<Keys, string>
         {
             { Keys.RControlKey, "Right Ctrl" },
@@ -26,7 +25,6 @@ namespace Aside
         private readonly MuteWorker _worker;
         private readonly NotifyIcon _tray;
         private readonly ToolStripMenuItem _status;
-        private readonly Timer _hookRefresh;
         private readonly Control _ui = new Control();
 
         public TrayApp(Settings settings, string settingsPath)
@@ -49,27 +47,37 @@ namespace Aside
             {
                 _ui.BeginInvoke((Action)delegate { ShowStatus(result, found); });
             };
-            _worker.Start();
-
             _key = new HeldKey(settings.Key);
             _key.Changed += _worker.Post;
-
-            _hookRefresh = new Timer { Interval = HookRefreshMs };
-            _hookRefresh.Tick += delegate { _key.Refresh(); };
-            _hookRefresh.Start();
+            if (settings.Log) StartLog(Path.ChangeExtension(settingsPath, ".log"));
+            _worker.Start();
         }
 
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
-                _hookRefresh.Dispose();
                 _key.Dispose();
                 _worker.Dispose();
                 _tray.Dispose();
                 _ui.Dispose();
             }
             base.Dispose(disposing);
+        }
+
+        private void StartLog(string path)
+        {
+            var log = new Log(path);
+            log.Write("started");
+            _key.Changed += delegate(bool down)
+            {
+                log.Write(down ? "key down" : _key.KeyboardRepeats ? "key up" : "key up (no repeats seen yet)");
+            };
+            _key.ReleaseWasHidden += delegate { log.Write("release was hidden"); };
+            _worker.Reported += delegate(MuteResult? result, bool found)
+            {
+                log.WriteStatus(found ? "microphone: " + (result == null ? "ready" : result.ToString()) : "no Mute button");
+            };
         }
 
         private ContextMenuStrip BuildMenu()
@@ -106,7 +114,7 @@ namespace Aside
         {
             _settings.Key = key;
             _settings.Save(_settingsPath);
-            _key.Key = key;
+            _key.Use(key);
         }
 
         private void ShowStatus(MuteResult? result, bool found)

@@ -13,6 +13,7 @@ namespace Aside
     public sealed class MuteSession
     {
         private static readonly TimeSpan ConfirmWithin = TimeSpan.FromMilliseconds(400);
+        private static readonly TimeSpan SettleWithin = TimeSpan.FromMilliseconds(1200);
         private const int Attempts = 3;
 
         private readonly IMicrophone _mic;
@@ -65,17 +66,26 @@ namespace Aside
             for (int attempt = 0; attempt < Attempts; attempt++)
             {
                 if (!_mic.Toggle()) return false;
-                if (WaitUntil(muted)) return true;
+                if (WaitUntil(muted, ConfirmWithin) && (attempt == 0 || StaysAt(muted))) return true;
             }
             return false;
         }
 
-        private bool WaitUntil(bool muted)
+        /// <summary>
+        /// After a second press, the first may only have been slow. Then both arrive and cancel out, so make sure the
+        /// state doesn't flip back.
+        /// </summary>
+        private bool StaysAt(bool muted)
+        {
+            return !WaitUntil(!muted, SettleWithin);
+        }
+
+        private bool WaitUntil(bool muted, TimeSpan limit)
         {
             var waited = Stopwatch.StartNew();
             while (_mic.IsMuted != muted)
             {
-                if (waited.Elapsed > ConfirmWithin) return false;
+                if (waited.Elapsed > limit) return false;
                 Thread.Sleep(10);
             }
             return true;
