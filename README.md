@@ -56,3 +56,5 @@ nothing to install.
 ## License
 
 [MIT](LICENSE). Not affiliated with Discord.
+
+Made with Claude.
