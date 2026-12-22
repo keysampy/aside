@@ -10,18 +10,17 @@ namespace Aside
         // Windows' slowest settings are 1000 ms before the first repeat and 400 ms between repeats.
         private const int FirstRepeatMs = 1500, NextRepeatMs = 800;
 
-        private bool _keyboardRepeats; // learned, because repeating can be turned off
         private bool _repeated;
         private bool _otherKeyPressed;
         private long _lastSeen;
 
         public bool IsDown { get; private set; }
 
-        /// <summary>True once a held key has been seen repeating. Without that, a hidden release can't be noticed.</summary>
-        public bool KeyboardRepeats
-        {
-            get { return _keyboardRepeats; }
-        }
+        /// <summary>
+        /// True once a held key has been seen repeating. Learned, because repeating can be turned off, and without it a
+        /// hidden release can't be noticed.
+        /// </summary>
+        public bool KeyboardRepeats { get; private set; }
 
         /// <summary>Returns true for a new press, false for a repeat.</summary>
         public bool Down(long now)
@@ -29,7 +28,7 @@ namespace Aside
             _lastSeen = now;
             if (IsDown)
             {
-                _repeated = _keyboardRepeats = true;
+                _repeated = KeyboardRepeats = true;
                 return false;
             }
             IsDown = true;
@@ -51,9 +50,10 @@ namespace Aside
             _otherKeyPressed = true;
         }
 
+        /// <summary>True when the key still counts as down but has been silent for too long to be held.</summary>
         public bool MissedRelease(long now)
         {
-            return IsDown && _keyboardRepeats && !_otherKeyPressed
+            return IsDown && KeyboardRepeats && !_otherKeyPressed
                 && now - _lastSeen > (_repeated ? NextRepeatMs : FirstRepeatMs);
         }
     }

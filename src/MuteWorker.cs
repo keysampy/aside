@@ -35,8 +35,10 @@ namespace Aside
             _thread.Start();
         }
 
-        /// <summary>Raised on the worker thread at the start, after every key event, and now and then while idle. Carries the
-        /// last thing that happened (null if nothing has yet) and whether Discord's button is in reach.</summary>
+        /// <summary>
+        /// Raised on the worker thread at the start, after key events, and now and then while idle. Carries the last
+        /// thing that happened (null if nothing has yet) and whether Discord's button is in reach.
+        /// </summary>
         public event Action<MuteResult?, bool> Reported;
 
         public void Post(bool keyIsDown)

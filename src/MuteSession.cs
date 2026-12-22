@@ -34,7 +34,7 @@ namespace Aside
         {
             bool? muted = _mic.IsMuted;
             if (muted == null) return MuteResult.NotFound;
-            if (muted.Value) return _mutedByUs ? MuteResult.Muted : MuteResult.LeftAlone; // ours if the key came right back down
+            if (muted.Value) return _mutedByUs ? MuteResult.Muted : MuteResult.LeftAlone; // ours if the key came back down
             _mutedByUs = true; // before the press: if anything fails halfway, the key coming up still puts it right
             return Switch(true) ? MuteResult.Muted : MuteResult.NotFound;
         }

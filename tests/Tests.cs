@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -204,6 +205,18 @@ namespace Aside.Tests
                 Equal(Keys.F9, loaded.Key);
                 Equal("Stummschalten", loaded.ButtonName);
                 Equal(true, loaded.Log);
+            });
+            Check("settings save to disk, and a failed save is reported", delegate
+            {
+                string folder = Path.Combine(Path.GetTempPath(), "aside-test-" + Guid.NewGuid());
+                string file = Path.Combine(folder, "settings.ini");
+                try
+                {
+                    Equal(true, new Settings { Key = Keys.F9 }.Save(file));
+                    Equal(Keys.F9, Settings.Load(file).Key);
+                    Equal(false, new Settings().Save(Path.Combine(file, "settings.ini"))); // a file, not a folder
+                }
+                finally { Directory.Delete(folder, true); }
             });
             Check("broken settings fall back to defaults", delegate
             {

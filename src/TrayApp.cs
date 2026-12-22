@@ -113,8 +113,9 @@ namespace Aside
         private void ChooseKey(Keys key)
         {
             _settings.Key = key;
-            _settings.Save(_settingsPath);
             _key.Use(key);
+            if (!_settings.Save(_settingsPath))
+                _tray.ShowBalloonTip(5000, "Aside", "Your key works, but it couldn't be saved for next time.", ToolTipIcon.Warning);
         }
 
         private void ShowStatus(MuteResult? result, bool found)

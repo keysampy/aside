@@ -57,10 +57,17 @@ namespace Aside
             catch (UnauthorizedAccessException) { return new Settings(); }
         }
 
-        public void Save(string path)
+        /// <summary>Returns false if the file can't be written. The choice then lasts until Aside closes.</summary>
+        public bool Save(string path)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllText(path, ToString());
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(path, ToString());
+                return true;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
         }
 
         public override string ToString()

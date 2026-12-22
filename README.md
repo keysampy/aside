@@ -9,7 +9,7 @@
 You're in a voice call. You hold your dictation key and talk, and everyone in the call hears you too.
 Aside mutes your Discord mic while you hold that key and unmutes it when you let go.
 
-[**Download Aside.exe**](../../releases/latest) (Windows 10 and 11, about 60 KB, nothing to install)
+[**Download Aside.exe**](../../releases/latest) (Windows 10 and 11, about 65 KB, nothing to install)
 
 ## Use it
 
