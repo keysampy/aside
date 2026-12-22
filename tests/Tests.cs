@@ -67,6 +67,34 @@ namespace Aside.Tests
                     WaitUntil(delegate { return !mic.Muted; });
                 }
             });
+            Check("fast tapping doesn't leave a backlog, and the last tap wins", delegate
+            {
+                foreach (bool endsHeld in new[] { false, true })
+                {
+                    var mic = new FakeMic { LagMs = 100 };
+                    using (var worker = new MuteWorker(mic))
+                    {
+                        MuteResult? last = null;
+                        worker.Reported += delegate(MuteResult? result, bool found) { last = result; };
+                        worker.Start();
+                        for (int i = 0; i < 20; i++)
+                        {
+                            worker.Post(true);
+                            Thread.Sleep(5);
+                            worker.Post(false);
+                            Thread.Sleep(5);
+                        }
+                        if (endsHeld) worker.Post(true);
+                        int before = mic.Toggles;
+                        Thread.Sleep(500);
+                        Equal(endsHeld, mic.Muted);
+                        if (endsHeld) Equal<MuteResult?>(MuteResult.Muted, last);
+                        int after = mic.Toggles - before; // one under way and one to catch up, at most
+                        if (after > 2) throw new Exception(after + " switches after the last tap");
+                    }
+                    Equal(false, mic.Muted);
+                }
+            });
             Check("the worker looks for Discord at the start", delegate
             {
                 using (var worker = new MuteWorker(new FakeMic()))

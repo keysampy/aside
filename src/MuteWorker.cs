@@ -6,7 +6,8 @@ namespace Aside
 {
     /// <summary>
     /// Talks to Discord on its own thread. Windows drops a keyboard hook that answers slowly, so the hook only
-    /// queues key events and this does the work, in order.
+    /// queues key events and this does the work. When it falls behind, it skips to the latest one: only what the
+    /// key is doing now matters.
     /// </summary>
     public sealed class MuteWorker : IDisposable
     {
@@ -65,6 +66,8 @@ namespace Aside
                 {
                     if (_events.TryTake(out keyIsDown, wait))
                     {
+                        bool newer;
+                        while (_events.TryTake(out newer)) keyIsDown = newer;
                         held = keyIsDown;
                         result = held ? _session.KeyDown() : _session.KeyUp();
                     }
