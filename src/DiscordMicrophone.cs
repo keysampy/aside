@@ -37,9 +37,11 @@ namespace Aside
 
         public bool Toggle()
         {
+            _cached = null; // pressing a button Discord has since redrawn does nothing, so look again first
             TogglePattern button = FindButton();
             if (button == null) return false;
             button.Toggle();
+            _cached = null;
             return true;
         }
 

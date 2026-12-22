@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -89,6 +90,24 @@ namespace Aside.Tests
                     Equal<MuteResult?>(MuteResult.Muted, last);
                 }
             });
+            Check("a quick tap works while Discord still shows the old state", delegate
+            {
+                var mic = new FakeMic { LagMs = 80 };
+                var session = new MuteSession(mic);
+                Equal(MuteResult.Muted, session.KeyDown());
+                Equal(MuteResult.Unmuted, session.KeyUp());
+                Equal(false, mic.Muted);
+            });
+            Check("a press Discord ignores is tried again, both ways", delegate
+            {
+                var mic = new FakeMic { Ignores = 1 };
+                var session = new MuteSession(mic);
+                Equal(MuteResult.Muted, session.KeyDown());
+                Equal(true, mic.Muted);
+                mic.Ignores = 2;
+                Equal(MuteResult.Unmuted, session.KeyUp());
+                Equal(false, mic.Muted);
+            });
             Check("no Discord means nothing happens", delegate
             {
                 var session = new MuteSession(new FakeMic { Missing = true });
@@ -142,17 +161,28 @@ namespace Aside.Tests
             public volatile bool Muted;
             public volatile bool Missing;
             public int Toggles;
+            public int Ignores; // presses that do nothing, as when Discord is redrawing
+            public int LagMs; // how long IsMuted keeps showing the old state, like Discord does
+
+            private readonly Stopwatch _sinceToggle = new Stopwatch();
 
             public bool? IsMuted
             {
-                get { return Missing ? (bool?)null : Muted; }
+                get
+                {
+                    if (Missing) return null;
+                    bool stale = _sinceToggle.IsRunning && _sinceToggle.ElapsedMilliseconds < LagMs;
+                    return stale ? !Muted : Muted;
+                }
             }
 
             public bool Toggle()
             {
                 if (Missing) return false;
+                if (Ignores-- > 0) return true;
                 Muted = !Muted;
                 Toggles++;
+                _sinceToggle.Restart();
                 return true;
             }
         }

@@ -1,3 +1,7 @@
+using System;
+using System.Diagnostics;
+using System.Threading;
+
 namespace Aside
 {
     public enum MuteResult { Muted, Unmuted, LeftAlone, NotFound }
@@ -8,6 +12,9 @@ namespace Aside
     /// </summary>
     public sealed class MuteSession
     {
+        private static readonly TimeSpan ConfirmWithin = TimeSpan.FromMilliseconds(400);
+        private const int Attempts = 3;
+
         private readonly IMicrophone _mic;
         private bool _mutedByUs;
 
@@ -27,10 +34,8 @@ namespace Aside
             bool? muted = _mic.IsMuted;
             if (muted == null) return MuteResult.NotFound;
             if (muted.Value) return MuteResult.LeftAlone;
-            if (!_mic.Toggle()) return MuteResult.NotFound;
-
-            _mutedByUs = true;
-            return MuteResult.Muted;
+            _mutedByUs = true; // before the press: if anything fails halfway, the key coming up still puts it right
+            return Switch(true) ? MuteResult.Muted : MuteResult.NotFound;
         }
 
         public MuteResult KeyUp()
@@ -40,9 +45,40 @@ namespace Aside
             bool? muted = _mic.IsMuted;
             if (muted == null) return MuteResult.NotFound; // still ours: OwesUnmute stays true
 
-            if (muted.Value && !_mic.Toggle()) return MuteResult.NotFound;
+            if (!muted.Value) // unmuted by hand while the key was held
+            {
+                _mutedByUs = false;
+                return MuteResult.LeftAlone;
+            }
+
+            if (!Switch(false)) return MuteResult.NotFound; // still ours, so it is tried again
             _mutedByUs = false;
-            return muted.Value ? MuteResult.Unmuted : MuteResult.LeftAlone;
+            return MuteResult.Unmuted;
+        }
+
+        /// <summary>
+        /// Presses until the switch shows. Discord sometimes ignores a press while it redraws, and keeps reporting the
+        /// old state for a moment after one it did take, so neither a press nor an early reading can be trusted alone.
+        /// </summary>
+        private bool Switch(bool muted)
+        {
+            for (int attempt = 0; attempt < Attempts; attempt++)
+            {
+                if (!_mic.Toggle()) return false;
+                if (WaitUntil(muted)) return true;
+            }
+            return false;
+        }
+
+        private bool WaitUntil(bool muted)
+        {
+            var waited = Stopwatch.StartNew();
+            while (_mic.IsMuted != muted)
+            {
+                if (waited.Elapsed > ConfirmWithin) return false;
+                Thread.Sleep(10);
+            }
+            return true;
         }
     }
 }
