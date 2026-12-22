@@ -4,6 +4,8 @@
 
 **Talk to your PC without your Discord call hearing it.**
 
+![While Right Ctrl is held, your PC hears you and your call hears nothing. Let go and the call hears you again.](assets/demo.svg)
+
 You're in a voice call. You hold your dictation key and talk, and everyone in the call hears you too.
 Aside mutes your Discord mic while you hold that key and unmutes it when you let go.
 
