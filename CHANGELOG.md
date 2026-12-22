@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 - Fixed: a mute could be undone again, or stick, when Discord was slow to answer because the graphics card was busy.
 - Changed: when a call shows more than one Mute button, Aside always uses the one beside Deafen.
