@@ -13,6 +13,10 @@ namespace Aside
     {
         private static readonly string[] ProcessNames = { "Discord", "DiscordPTB", "DiscordCanary" };
 
+        private static readonly Condition OnOffButton = new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+            new PropertyCondition(AutomationElement.IsTogglePatternAvailableProperty, true));
+
         private readonly Condition _muteButton;
         private AutomationElement _cached;
 
@@ -20,9 +24,7 @@ namespace Aside
         public DiscordMicrophone(string buttonName)
         {
             _muteButton = new AndCondition(
-                new PropertyCondition(AutomationElement.NameProperty, buttonName),
-                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
-                new PropertyCondition(AutomationElement.IsTogglePatternAvailableProperty, true));
+                new PropertyCondition(AutomationElement.NameProperty, buttonName), OnOffButton);
         }
 
         public bool? IsMuted
@@ -77,10 +79,28 @@ namespace Aside
             foreach (AutomationElement window in windows)
             {
                 if (!discord.Contains(window.Current.ProcessId)) continue;
-                AutomationElement button = window.FindFirst(TreeScope.Descendants, _muteButton);
+                AutomationElement button = Pick(window.FindAll(TreeScope.Descendants, _muteButton));
                 if (button != null) return button;
             }
             return null;
+        }
+
+        /// <summary>
+        /// A call can show more buttons with this name, and they come and go. The one beside Deafen is always there, so
+        /// prefer it: reading one button and then another would look like someone else had switched the microphone.
+        /// </summary>
+        private static AutomationElement Pick(AutomationElementCollection buttons)
+        {
+            if (buttons.Count == 0) return null;
+            if (buttons.Count > 1)
+            {
+                foreach (AutomationElement button in buttons)
+                {
+                    AutomationElement panel = TreeWalker.RawViewWalker.GetParent(button);
+                    if (panel != null && panel.FindAll(TreeScope.Children, OnOffButton).Count > 1) return button;
+                }
+            }
+            return buttons[0];
         }
 
         private static HashSet<int> DiscordProcessIds()

@@ -74,6 +74,10 @@ namespace Aside
                 log.Write(down ? "key down" : _key.KeyboardRepeats ? "key up" : "key up (no repeats seen yet)");
             };
             _key.ReleaseWasHidden += delegate { log.Write("release was hidden"); };
+            _worker.SwitchedElsewhere += delegate(bool muted)
+            {
+                log.Write((muted ? "muted" : "unmuted") + " by something else");
+            };
             _worker.Reported += delegate(MuteResult? result, bool found)
             {
                 log.WriteStatus(found ? "microphone: " + (result == null ? "ready" : result.ToString()) : "no Mute button");

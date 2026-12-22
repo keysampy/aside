@@ -19,6 +19,7 @@ namespace Aside
         {
             lock (_lock)
             {
+                _lastStatus = null; // the next status belongs to this line, so show it even if it is the same
                 string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "  " + text + Environment.NewLine;
                 try { File.AppendAllText(_path, line); }
                 catch (IOException) { } // a lost line is better than a stuck microphone
@@ -32,8 +33,8 @@ namespace Aside
             lock (_lock)
             {
                 if (status == _lastStatus) return;
-                _lastStatus = status;
                 Write(status);
+                _lastStatus = status;
             }
         }
     }

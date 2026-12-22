@@ -12,8 +12,8 @@ namespace Aside
     /// </summary>
     public sealed class MuteSession
     {
-        private static readonly TimeSpan ConfirmWithin = TimeSpan.FromMilliseconds(400);
-        private static readonly TimeSpan SettleWithin = TimeSpan.FromMilliseconds(1200);
+        private static readonly TimeSpan ConfirmWithin = TimeSpan.FromMilliseconds(1000);
+        private static readonly TimeSpan SettleWithin = TimeSpan.FromMilliseconds(2000);
         private const int Attempts = 3;
 
         private readonly IMicrophone _mic;
@@ -59,7 +59,8 @@ namespace Aside
 
         /// <summary>
         /// Presses until the switch shows. Discord sometimes ignores a press while it redraws, and keeps reporting the
-        /// old state for a moment after one it did take, so neither a press nor an early reading can be trusted alone.
+        /// old state after one it did take, for most of a second when the graphics card is busy. Pressing again too
+        /// early undoes the first press, so give it time.
         /// </summary>
         private bool Switch(bool muted)
         {

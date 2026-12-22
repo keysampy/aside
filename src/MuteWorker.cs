@@ -18,8 +18,9 @@ namespace Aside
         private readonly TimeSpan _idleCheck;
         private readonly MuteSession _session;
         private readonly Thread _thread;
+        private bool? _lastSeen;
 
-        public MuteWorker(IMicrophone mic) : this(mic, TimeSpan.FromSeconds(5)) { }
+        public MuteWorker(IMicrophone mic) : this(mic, TimeSpan.FromSeconds(1)) { }
 
         public MuteWorker(IMicrophone mic, TimeSpan idleCheck)
         {
@@ -40,6 +41,9 @@ namespace Aside
         /// thing that happened (null if nothing has yet) and whether Discord's button is in reach.
         /// </summary>
         public event Action<MuteResult?, bool> Reported;
+
+        /// <summary>Raised on the worker thread when something else switched the microphone. True if it is now muted.</summary>
+        public event Action<bool> SwitchedElsewhere;
 
         public void Post(bool keyIsDown)
         {
@@ -66,7 +70,9 @@ namespace Aside
                 bool found;
                 try
                 {
-                    if (_events.TryTake(out keyIsDown, wait))
+                    bool keyMoved = _events.TryTake(out keyIsDown, wait);
+                    LookForOutsideSwitch();
+                    if (keyMoved)
                     {
                         bool newer;
                         while (_events.TryTake(out newer)) keyIsDown = newer;
@@ -77,7 +83,8 @@ namespace Aside
                     {
                         result = _session.KeyUp();
                     }
-                    found = _mic.IsMuted != null; // also keeps the button cached, so the next press is instant
+                    _lastSeen = _mic.IsMuted; // also keeps the button cached, so the next press is instant
+                    found = _lastSeen != null;
                 }
                 catch (Exception) // Discord can close or redraw in the middle of any call
                 {
@@ -85,8 +92,17 @@ namespace Aside
                     found = false;
                 }
                 if (Reported != null) Reported(result, found);
-                wait = !held && _session.OwesUnmute ? RetryUnmute : _idleCheck;
+                wait = !held && _session.OwesUnmute ? RetryUnmute
+                     : found ? _idleCheck
+                     : TimeSpan.FromTicks(_idleCheck.Ticks * 5); // searching costs more than reading a known button
             }
+        }
+
+        private void LookForOutsideSwitch()
+        {
+            bool? muted = _mic.IsMuted;
+            if (muted != null && _lastSeen != null && muted != _lastSeen && SwitchedElsewhere != null)
+                SwitchedElsewhere(muted.Value);
         }
     }
 }

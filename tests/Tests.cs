@@ -127,6 +127,37 @@ namespace Aside.Tests
                 Equal(MuteResult.Unmuted, session.KeyUp());
                 Equal(false, mic.Muted);
             });
+            Check("a slow answer isn't mistaken for a missed press", delegate
+            {
+                var mic = new FakeMic { LagMs = 800 };
+                var session = new MuteSession(mic);
+                Equal(MuteResult.Muted, session.KeyDown());
+                Equal(MuteResult.Unmuted, session.KeyUp());
+                Equal(2, mic.Toggles);
+                Equal(false, mic.Muted);
+            });
+            Check("a switch made by something else is noticed, our own isn't", delegate
+            {
+                var mic = new FakeMic();
+                using (var worker = new MuteWorker(mic, TimeSpan.FromMilliseconds(10)))
+                {
+                    int outside = 0;
+                    bool? nowMuted = null;
+                    MuteResult? last = null;
+                    worker.SwitchedElsewhere += delegate(bool muted) { nowMuted = muted; outside++; };
+                    worker.Reported += delegate(MuteResult? result, bool found) { last = result; };
+                    worker.Start();
+                    worker.Post(true);
+                    WaitUntil(delegate { return last == MuteResult.Muted; });
+                    worker.Post(false);
+                    WaitUntil(delegate { return last == MuteResult.Unmuted; });
+                    Thread.Sleep(50);
+                    Equal(0, outside);
+                    mic.Muted = true;
+                    WaitUntil(delegate { return outside == 1; });
+                    Equal<bool?>(true, nowMuted);
+                }
+            });
             Check("a press Discord ignores is tried again, both ways", delegate
             {
                 var mic = new FakeMic { Ignores = 1 };
@@ -139,10 +170,10 @@ namespace Aside.Tests
             });
             Check("a slow press that lands after the second one is put right", delegate
             {
-                var mic = new FakeMic { FirstPressTakesMs = 600 };
+                var mic = new FakeMic { FirstPressTakesMs = 1400 };
                 var session = new MuteSession(mic);
                 Equal(MuteResult.Muted, session.KeyDown());
-                Thread.Sleep(700);
+                Thread.Sleep(1500);
                 Equal<bool?>(true, mic.IsMuted);
             });
             Check("a hidden release is noticed when the repeats stop", delegate
