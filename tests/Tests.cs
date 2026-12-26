@@ -229,6 +229,31 @@ namespace Aside.Tests
                 Equal(MuteResult.NotFound, session.KeyDown());
                 Equal(MuteResult.LeftAlone, session.KeyUp());
             });
+            Check("only open windows of the asked processes are looked into", delegate
+            {
+                Equal(0, DiscordMicrophone.OpenWindows(new System.Collections.Generic.HashSet<int>()).Count);
+                using (var window = new QuietWindow())
+                using (Process me = Process.GetCurrentProcess())
+                {
+                    var mine = new System.Collections.Generic.HashSet<int> { me.Id };
+                    window.Show();
+                    Equal(true, DiscordMicrophone.OpenWindows(mine).Contains(window.Handle));
+                    window.Hide(); // what closing Discord to the tray does
+                    Equal(false, DiscordMicrophone.OpenWindows(mine).Contains(window.Handle));
+                }
+            });
+            Check("looking for a Discord that is not there costs no memory", delegate
+            {
+                var mic = new DiscordMicrophone("a button no window has");
+                for (int i = 0; i < 50; i++) Equal((bool?)null, mic.IsMuted);
+                long before;
+                using (Process me = Process.GetCurrentProcess()) before = me.PrivateMemorySize64;
+                for (int i = 0; i < 400; i++) Equal((bool?)null, mic.IsMuted);
+                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                long grown;
+                using (Process me = Process.GetCurrentProcess()) grown = me.PrivateMemorySize64 - before;
+                Equal(true, grown < 4 * 1024 * 1024); // the old search grew by about 12 MB here
+            });
             Check("settings survive a round trip", delegate
             {
                 var saved = new Settings { Key = Keys.F9, ButtonName = "Stummschalten", Log = true };
@@ -283,6 +308,19 @@ namespace Aside.Tests
         private static void Equal<T>(T expected, T actual)
         {
             if (!Equals(expected, actual)) throw new Exception("expected " + expected + ", got " + actual);
+        }
+
+        /// <summary>Off the screen, and never takes the focus from whoever runs the tests.</summary>
+        private sealed class QuietWindow : Form
+        {
+            public QuietWindow()
+            {
+                StartPosition = FormStartPosition.Manual;
+                Location = new System.Drawing.Point(-3000, -3000);
+                ShowInTaskbar = false;
+            }
+
+            protected override bool ShowWithoutActivation { get { return true; } }
         }
 
         private sealed class FakeMic : IMicrophone

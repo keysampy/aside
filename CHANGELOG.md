@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Fixed: Aside now stays light while Discord sits in the tray. Before, its memory use crept up the longer you left it running.
+
 ## 0.1.2
 
 - Fixed: a mute could be undone again, or stick, when Discord was slow to answer because the graphics card was busy.

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows.Automation;
 
 namespace Aside
@@ -67,23 +68,51 @@ namespace Aside
             return null;
         }
 
+        /// <summary>
+        /// Asks Windows for Discord's open windows first, and looks inside only those. Closed to the tray, Discord has
+        /// none, and asking UI Automation for every window on the desktop every few seconds used more memory each time.
+        /// </summary>
         private AutomationElement Search()
         {
             HashSet<int> discord = DiscordProcessIds();
             if (discord.Count == 0) return null;
 
-            var windows = AutomationElement.RootElement.FindAll(
-                TreeScope.Children,
-                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window));
-
-            foreach (AutomationElement window in windows)
+            foreach (IntPtr handle in OpenWindows(discord))
             {
-                if (!discord.Contains(window.Current.ProcessId)) continue;
+                AutomationElement window;
+                try { window = AutomationElement.FromHandle(handle); }
+                catch (ElementNotAvailableException) { continue; } // closed since Windows listed it
+                catch (ArgumentException) { continue; }
                 AutomationElement button = Pick(window.FindAll(TreeScope.Descendants, _muteButton));
                 if (button != null) return button;
             }
             return null;
         }
+
+        /// <summary>The windows of these processes that are on the desktop, minimised ones included.</summary>
+        internal static List<IntPtr> OpenWindows(HashSet<int> processIds)
+        {
+            var found = new List<IntPtr>();
+            EnumWindows(delegate(IntPtr handle, IntPtr unused)
+            {
+                uint processId;
+                GetWindowThreadProcessId(handle, out processId);
+                if (IsWindowVisible(handle) && processIds.Contains((int)processId)) found.Add(handle);
+                return true;
+            }, IntPtr.Zero);
+            return found;
+        }
+
+        private delegate bool EnumWindowsProc(IntPtr handle, IntPtr parameter);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr parameter);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr handle, out uint processId);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr handle);
 
         /// <summary>
         /// A call can show more buttons with this name, and they come and go. The one beside Deafen is always there, so
